@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ShopSystem - Mis Pedidos</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-brand">ShopSystem</div>
+        <div class="nav-user">
+            <button id="btnMisDevoluciones" class="btn-secundary">🔄 Mis Devoluciones</button>
+            <button id="btnProductos" class="btn-secundary">← Productos</button>
+            <button id="btnPerfil" class="btn-secundary">👤 Mi Perfil</button>
+            <button id="btnLogout" class="btn-logout">Cerrar Sesión</button>
+        </div>
+    </nav>
+    
+    <div class="main-container">
+        <main class="content" style="width: 100%;">
+            <div class="pedidos-header">
+                <h2>📦 Mis Pedidos</h2>
+            </div>
+            
+            <div id="pedidosContainer">
+                <div class="loading">Cargando tus pedidos...</div>
+            </div>
+        </main>
+    </div>
+    
+    <!-- Modal para seleccionar motivo de devolución -->
+    <div id="modalDevolucion" class="modal">
+        <div class="modal-content" style="max-width: 400px;">
+            <span class="close-modal">&times;</span>
+            <h3>🔄 Solicitar devolución</h3>
+            <p id="modalPedidoId" style="display:none;"></p>
+            <div class="input-group">
+                <label>Motivo de la devolución</label>
+                <select id="motivoDevolucion">
+                    <option value="PRODUCTO_DEFECTUOSO">🔧 Producto defectuoso</option>
+                    <option value="PRODUCTO_INCORRECTO">📦 Producto incorrecto</option>
+                    <option value="INSATISFACCION">😞 Insatisfacción con el producto</option>
+                </select>
+            </div>
+            <button id="btnConfirmarDevolucion" class="btn-primary">✅ Confirmar devolución</button>
+            <button id="btnCancelarDevolucion" class="btn-secundary">Cancelar</button>
+            <div id="devolucionMensaje" class="error"></div>
+        </div>
+    </div>
+    
+    <script>
+        const API_URL = "http://127.0.0.1:5000/api";
+        let pedidoSeleccionado = null;
+        
+        async function verificarSesion() {
+            try {
+                const response = await fetch(`${API_URL}/verificar`, { credentials: "include" });
+                const data = await response.json();
+                
+                if (!data.logged_in) {
+                    window.location.href = "index.html";
+                    return false;
+                }
+                
+                const usuario = JSON.parse(localStorage.getItem("usuario") || "{}");
+                //document.getElementById("userName").textContent = `👤 ${usuario.nombre || data.user?.nombre || "Usuario"}`;
+                return true;
+            } catch (error) {
+                return false;
+            }
+        }
+        
+        function getEstadoColor(estado) {
+            switch(estado) {
+                case 'ENTREGADO': return '#27ae60';
+                case 'ENVIADO': return '#3498db';
+                case 'PENDIENTE': return '#f39c12';
+                case 'CANCELADO': return '#e74c3c';
+                default: return '#888';
+            }
+        }
+        
+        function getEstadoIcono(estado) {
+            switch(estado) {
+                case 'ENTREGADO': return '✅';
+                case 'ENVIADO': return '📦';
+                case 'PENDIENTE': return '⏳';
+                case 'CANCELADO': return '❌';
+                default: return '📋';
+            }
+        }
+        
+        function abrirModalDevolucion(pedidoId) {
+            pedidoSeleccionado = pedidoId;
+            document.getElementById("devolucionMensaje").textContent = "";
+            document.getElementById("motivoDevolucion").value = "PRODUCTO_DEFECTUOSO";
+            document.getElementById("modalDevolucion").style.display = "block";
+        }
+        
+        async function cargarPedidos() {
+            try {
+                const response = await fetch(`${API_URL}/mis_pedidos`, { credentials: "include" });
+                const data = await response.json();
+                
+                const container = document.getElementById("pedidosContainer");
+                
+                if (data.success && data.pedidos.length > 0) {
+                    container.innerHTML = "";
+                    
+                    data.pedidos.forEach(pedido => {
+                        const pedidoDiv = document.createElement("div");
+                        pedidoDiv.className = "pedido-card";
+                        
+                        let productosHtml = "";
+                        pedido.productos.forEach(prod => {
+                            productosHtml += `
+                                <div class="pedido-producto">
+                                    <span class="producto-nombre">${escapeHtml(prod.nombre)}</span>
+                                    <span class="producto-cantidad">x${prod.cantidad}</span>
+                                    <span class="producto-precio">$${prod.precio.toFixed(2)}</span>
+                                    <span class="producto-subtotal">$${prod.subtotal.toFixed(2)}</span>
+                                </div>
+                            `;
+                        });
+                        
+                        pedidoDiv.innerHTML = `
+                            <div class="pedido-header">
+                                <div class="pedido-id">
+                                    <strong>Pedido #${pedido.id}</strong>
+                                    <span class="pedido-fecha">📅 ${pedido.fecha}</span>
+                                </div>
+                                <div class="pedido-estado" style="color: ${getEstadoColor(pedido.estado)}">
+                                    ${getEstadoIcono(pedido.estado)} ${pedido.estado}
+                                </div>
+                            </div>
+                            <div class="pedido-body">
+                                <div class="pedido-productos">
+                                    <div class="productos-header">
+                                        <span>Producto</span>
+                                        <span>Cantidad</span>
+                                        <span>Precio</span>
+                                        <span>Subtotal</span>
+                                    </div>
+                                    ${productosHtml}
+                                </div>
+                                <div class="pedido-footer">
+                                    <div class="pedido-metodo">💳 Método: ${pedido.metodo_pago}</div>
+                                    <div class="pedido-total">
+                                        <strong>TOTAL: $${pedido.total.toFixed(2)}</strong>
+                                    </div>
+                                    ${pedido.estado === 'ENTREGADO' ? `<button class="btn-devolucion" data-id="${pedido.id}">🔄 Solicitar devolución</button>` : ''}
+                                </div>
+                            </div>
+                        `;
+                        
+                        container.appendChild(pedidoDiv);
+                    });
+                    
+                    // Event listeners para botones de devolución
+                    document.querySelectorAll(".btn-devolucion").forEach(btn => {
+                        btn.addEventListener("click", () => {
+                            abrirModalDevolucion(btn.dataset.id);
+                        });
+                    });
+                    
+                } else {
+                    container.innerHTML = `
+                        <div class="empty">
+                            <p>📦 No tienes pedidos realizados</p>
+                            <button id="btnIrProductos" class="btn-primary">← Ir a comprar</button>
+                        </div>
+                    `;
+                    document.getElementById("btnIrProductos")?.addEventListener("click", () => {
+                        window.location.href = "productos.html";
+                    });
+                }
+            } catch (error) {
+                document.getElementById("pedidosContainer").innerHTML = `<div class="error">Error de conexión: ${error.message}</div>`;
+            }
+        }
+        
+        function escapeHtml(text) {
+            const div = document.createElement("div");
+            div.textContent = text;
+            return div.innerHTML;
+        }
+        
+        // Eventos del modal de devolución
+        document.querySelector("#modalDevolucion .close-modal")?.addEventListener("click", () => {
+            document.getElementById("modalDevolucion").style.display = "none";
+        });
+        
+        document.getElementById("btnCancelarDevolucion")?.addEventListener("click", () => {
+            document.getElementById("modalDevolucion").style.display = "none";
+        });
+        
+        document.getElementById("btnConfirmarDevolucion")?.addEventListener("click", async () => {
+            const motivo = document.getElementById("motivoDevolucion").value;
+            const mensajeDiv = document.getElementById("devolucionMensaje");
+            
+            if (!pedidoSeleccionado) return;
+            
+            mensajeDiv.textContent = "Procesando...";
+            mensajeDiv.style.color = "#ff6b35";
+            
+            try {
+                const response = await fetch(`${API_URL}/solicitar_devolucion`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    credentials: "include",
+                    body: JSON.stringify({ pedido_id: pedidoSeleccionado, motivo: motivo })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    mensajeDiv.textContent = "✅ " + data.message;
+                    mensajeDiv.style.color = "#27ae60";
+                    setTimeout(() => {
+                        document.getElementById("modalDevolucion").style.display = "none";
+                        cargarPedidos(); // Recargar la lista de pedidos
+                    }, 2000);
+                } else {
+                    mensajeDiv.textContent = "❌ " + data.message;
+                    mensajeDiv.style.color = "#e74c3c";
+                }
+            } catch (error) {
+                mensajeDiv.textContent = "❌ Error de conexión";
+                mensajeDiv.style.color = "#e74c3c";
+            }
+        });
+        
+        // Cerrar modal si se hace clic fuera
+        window.onclick = (e) => {
+            const modal = document.getElementById("modalDevolucion");
+            if (e.target === modal) {
+                modal.style.display = "none";
+            }
+        };
+        
+        document.getElementById("btnProductos").addEventListener("click", () => {
+            window.location.href = "productos.html";
+        });
+        
+        document.getElementById("btnPerfil").addEventListener("click", () => {
+            window.location.href = "perfil.html";
+        });
+        
+        document.getElementById("btnMisDevoluciones").addEventListener("click", () => {
+            window.location.href = "mis_devoluciones.html";
+        });
+        
+        document.getElementById("btnLogout").addEventListener("click", async () => {
+            await fetch(`${API_URL}/logout`, { method: "POST", credentials: "include" });
+            localStorage.removeItem("usuario");
+            window.location.href = "index.html";
+        });
+        
+        async function init() {
+            const logged = await verificarSesion();
+            if (logged) {
+                await cargarPedidos();
+            }
+        }
+        
+        init();
+    </script>
+</body>
+</html>

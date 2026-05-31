@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ShopSystem - Mi Perfil</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-brand">ShopSystem</div>
+        <div class="nav-user">
+            <button id="btnRegresar" class="btn-secundary">← Regresar</button>
+            <button id="btnLogout" class="btn-logout">Cerrar Sesión</button>
+        </div>
+    </nav>
+    
+    <div class="main-container">
+        <div class="perfil-container">
+            <div class="perfil-card">
+                <h2>👤 Mi Perfil</h2>
+                
+                <div id="datosUsuario">
+                    <div class="loading">Cargando tus datos...</div>
+                </div>
+                
+                <div id="zonaVendedor" style="display: none;">
+                    <hr>
+                    <h3>📦 ¿Quieres vender en ShopSystem?</h3>
+                    <p>Conviértete en vendedor y empieza a vender tus productos.</p>
+                    <button id="btnConvertirVendedor" class="btn-primary btn-full">Convertirme en vendedor</button>
+                </div>
+                
+                <div id="formularioVendedor" style="display: none;">
+                    <hr>
+                    <h3>📦 Datos de tu tienda</h3>
+                    <div class="input-group">
+                        <label>Nombre de la tienda *</label>
+                        <input type="text" id="nombre_tienda" placeholder="Ej: Tienda de María">
+                    </div>
+                    <div class="input-group">
+                        <label>Descripción de la tienda</label>
+                        <textarea id="descripcion_tienda" rows="3" placeholder="Describe lo que vendes..."></textarea>
+                    </div>
+                    <button id="btnConfirmarVendedor" class="btn-primary btn-full">Confirmar y ser vendedor</button>
+                    
+                    <div style="margin-top: 15px;"></div>
+                    
+                    <button id="btnCancelarVendedor" class="btn-secundary btn-full">Cancelar</button>
+                    <div id="mensajeVendedor" class="mensaje"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        const API_URL = "http://127.0.0.1:5000/api";
+        let usuarioActual = null;
+        
+        async function verificarSesion() {
+            try {
+                const response = await fetch(`${API_URL}/verificar`, { credentials: "include" });
+                const data = await response.json();
+                
+                if (!data.logged_in) {
+                    window.location.href = "index.html";
+                    return false;
+                }
+                
+                usuarioActual = data.user;
+                await cargarPerfil();
+                return true;
+            } catch (error) {
+                return false;
+            }
+        }
+        
+        async function cargarPerfil() {
+            try {
+                const response = await fetch(`${API_URL}/usuario/${usuarioActual.id}`, { credentials: "include" });
+                const data = await response.json();
+                
+                if (data.success) {
+                    const u = data.usuario;
+                    const esVendedor = u.tipo_usuario === 'VENDEDOR';
+                    
+                    document.getElementById("datosUsuario").innerHTML = `
+                        <div class="perfil-info">
+                            <p><strong>ID:</strong> ${u.id}</p>
+                            <p><strong>Nombre:</strong> ${u.nombre}</p>
+                            <p><strong>Correo:</strong> ${u.correo}</p>
+                            <p><strong>Teléfono:</strong> ${u.telefono || 'No registrado'}</p>
+                            <p><strong>Tipo:</strong> ${esVendedor ? '🛍️ VENDEDOR' : '🛒 COMPRADOR'}</p>
+                            <p><strong>Estado:</strong> ${u.estado_usuario}</p>
+                            <p><strong>Registro:</strong> ${u.fecha_registro}</p>
+                        </div>
+                    `;
+                    
+                    if (!esVendedor) {
+                        document.getElementById("zonaVendedor").style.display = "block";
+                    } else {
+                        document.getElementById("zonaVendedor").style.display = "none";
+                        await cargarDatosVendedor();
+                    }
+                }
+            } catch (error) {
+                document.getElementById("datosUsuario").innerHTML = '<div class="error">Error al cargar datos</div>';
+            }
+        }
+        
+        async function cargarDatosVendedor() {
+            try {
+                const response = await fetch(`${API_URL}/datos_vendedor`, { credentials: "include" });
+                const data = await response.json();
+                
+                if (data.success && data.es_vendedor) {
+                    const tiendaHtml = `
+                        <hr>
+                        <h3>🏪 Datos de tu tienda</h3>
+                        <div class="perfil-info">
+                            <p><strong>Nombre tienda:</strong> ${data.nombre_tienda || 'Sin nombre'}</p>
+                            <p><strong>Descripción:</strong> ${data.descripcion_tienda || 'Sin descripción'}</p>
+                            <p><strong>Calificación:</strong> ⭐ ${data.calificacion}</p>
+                            <p><strong>Vendedor desde:</strong> ${data.fecha_inicio || 'No disponible'}</p>
+                        </div>
+                    `;
+                    document.getElementById("datosUsuario").innerHTML += tiendaHtml;
+                }
+            } catch (error) {
+                console.error(error);
+            }
+        }
+        
+        document.getElementById("btnConvertirVendedor")?.addEventListener("click", () => {
+            document.getElementById("zonaVendedor").style.display = "none";
+            document.getElementById("formularioVendedor").style.display = "block";
+        });
+        
+        document.getElementById("btnCancelarVendedor")?.addEventListener("click", () => {
+            document.getElementById("formularioVendedor").style.display = "none";
+            document.getElementById("zonaVendedor").style.display = "block";
+        });
+        
+        document.getElementById("btnConfirmarVendedor")?.addEventListener("click", async () => {
+            const nombre_tienda = document.getElementById("nombre_tienda").value.trim();
+            const descripcion_tienda = document.getElementById("descripcion_tienda").value.trim();
+            const mensajeDiv = document.getElementById("mensajeVendedor");
+            
+            if (!nombre_tienda) {
+                mensajeDiv.textContent = "❌ El nombre de la tienda es obligatorio";
+                mensajeDiv.style.color = "#e74c3c";
+                return;
+            }
+            
+            mensajeDiv.textContent = "Procesando solicitud...";
+            mensajeDiv.style.color = "#ff6b35";
+            
+            try {
+                const response = await fetch(`${API_URL}/convertir_vendedor`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    credentials: "include",
+                    body: JSON.stringify({ nombre_tienda, descripcion_tienda })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    mensajeDiv.textContent = "✅ " + data.message;
+                    mensajeDiv.style.color = "#27ae60";
+                    setTimeout(() => {
+                        window.location.href = "vendedor.html";
+                    }, 2000);
+                } else {
+                    mensajeDiv.textContent = "❌ " + data.message;
+                    mensajeDiv.style.color = "#e74c3c";
+                }
+            } catch (error) {
+                mensajeDiv.textContent = "❌ Error de conexión";
+                mensajeDiv.style.color = "#e74c3c";
+            }
+        });
+        
+        document.getElementById("btnRegresar")?.addEventListener("click", () => {
+            const usuario = JSON.parse(localStorage.getItem("usuario") || "{}");
+            if (usuario.tipo === "VENDEDOR") {
+                window.location.href = "vendedor.html";
+            } else {
+                window.location.href = "productos.html";
+            }
+        });
+        
+        document.getElementById("btnLogout")?.addEventListener("click", async () => {
+            await fetch(`${API_URL}/logout`, { method: "POST", credentials: "include" });
+            localStorage.removeItem("usuario");
+            window.location.href = "index.html";
+        });
+        
+        async function init() {
+            await verificarSesion();
+        }
+        
+        init();
+    </script>
+</body>
+</html>

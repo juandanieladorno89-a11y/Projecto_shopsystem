@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ShopSystem - Verificar cuenta</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="container">
+        <div class="login-box">
+            <h1>ShopSystem</h1>
+            <h2>🔐 Verifica tu cuenta</h2>
+            
+            <p style="color: #ccc; text-align: center; margin-bottom: 20px;">
+                Te enviamos un código de 6 dígitos a tu correo electrónico.
+            </p>
+            
+            <div class="input-group">
+                <label>Código de verificación</label>
+                <input type="text" id="codigo" placeholder="Ej: 123456" maxlength="6">
+            </div>
+            
+            <button id="btnVerificar">✅ Verificar cuenta</button>
+            <button id="btnReenviar" class="btn-secundary">📧 Reenviar código</button>
+            
+            <div id="mensaje" class="error"></div>
+            
+            <div class="info">
+                <p>📧 ¿No recibiste el código?</p>
+                <p>Revisa tu carpeta de spam o haz clic en "Reenviar código".</p>
+                <p>El código expira en 15 minutos.</p>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        const API_URL = "http://127.0.0.1:5000/api";
+        
+        // Obtener el user_id de la URL o localStorage
+        const urlParams = new URLSearchParams(window.location.search);
+        let userId = urlParams.get('user_id');
+        
+        if (!userId) {
+            userId = localStorage.getItem("temp_user_id");
+        }
+        
+        if (!userId) {
+            alert("No se encontró información de usuario. Por favor regístrate nuevamente.");
+            window.location.href = "index.html";
+        }
+        
+        document.getElementById("btnVerificar").addEventListener("click", async () => {
+            const codigo = document.getElementById("codigo").value.trim();
+            const mensajeDiv = document.getElementById("mensaje");
+            
+            if (!codigo || codigo.length !== 6) {
+                mensajeDiv.textContent = "❌ Ingresa el código de 6 dígitos";
+                mensajeDiv.style.color = "#e74c3c";
+                return;
+            }
+            
+            mensajeDiv.textContent = "Verificando...";
+            mensajeDiv.style.color = "#ff6b35";
+            
+            try {
+                const response = await fetch(`${API_URL}/verificar_codigo`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ user_id: userId, codigo: codigo })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    mensajeDiv.textContent = "✅ " + data.message;
+                    mensajeDiv.style.color = "#27ae60";
+                    localStorage.removeItem("temp_user_id");
+                    setTimeout(() => {
+                        window.location.href = "index.html";
+                    }, 2000);
+                } else {
+                    mensajeDiv.textContent = "❌ " + data.message;
+                    mensajeDiv.style.color = "#e74c3c";
+                }
+            } catch (error) {
+                mensajeDiv.textContent = "❌ Error de conexión";
+                mensajeDiv.style.color = "#e74c3c";
+            }
+        });
+        
+        document.getElementById("btnReenviar").addEventListener("click", async () => {
+            const mensajeDiv = document.getElementById("mensaje");
+            mensajeDiv.textContent = "Enviando nuevo código...";
+            mensajeDiv.style.color = "#ff6b35";
+            
+            try {
+                const response = await fetch(`${API_URL}/reenviar_codigo`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ user_id: userId })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    mensajeDiv.textContent = "✅ " + data.message;
+                    mensajeDiv.style.color = "#27ae60";
+                } else {
+                    mensajeDiv.textContent = "❌ " + data.message;
+                    mensajeDiv.style.color = "#e74c3c";
+                }
+            } catch (error) {
+                mensajeDiv.textContent = "❌ Error de conexión";
+                mensajeDiv.style.color = "#e74c3c";
+            }
+        });
+    </script>
+</body>
+</html>

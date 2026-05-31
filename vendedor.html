@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ShopSystem - Panel de Vendedor</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-brand">ShopSystem - Vendedor</div>
+        <div class="nav-user">
+            <button id="btnPerfil" class="btn-secundary">👤 Mi Perfil</button>
+            <button id="btnAgregar" class="btn-primary">➕ Nuevo Producto</button>
+            <button id="btnLogout" class="btn-logout">🚪 Cerrar Sesión</button>
+        </div>
+    </nav>
+    
+    <div class="main-container">
+        <main class="content" style="width: 100%;">
+            <div class="productos-header">
+                <h2>Mis Productos</h2>
+                <div class="search-box">
+                    <input type="text" id="searchInput" placeholder="🔍 Buscar en mis productos...">
+                </div>
+            </div>
+            
+            <div id="productosGrid" class="productos-grid">
+                <div class="loading">Cargando tus productos...</div>
+            </div>
+        </main>
+    </div>
+    
+    <!-- Modal de edición -->
+    <div id="modalEditar" class="modal">
+        <div class="modal-content">
+            <span class="close">&times;</span>
+            <h2>✏️ Editar Producto</h2>
+            <div id="modalBody"></div>
+            <div class="modal-buttons">
+                <button id="btnGuardarEdicion" class="btn-primary">💾 Guardar cambios</button>
+                <button id="btnCerrarModal" class="btn-secundary">❌ Cancelar</button>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        const API_URL = "http://127.0.0.1:5000/api";
+        let productos = [];
+        let productoEditandoId = null;
+        
+        async function verificarSesion() {
+            try {
+                const response = await fetch(`${API_URL}/verificar`, { credentials: "include" });
+                const data = await response.json();
+                
+                if (!data.logged_in) {
+                    window.location.href = "index.html";
+                    return false;
+                }
+                
+                const usuario = JSON.parse(localStorage.getItem("usuario") || "{}");
+                
+                if (usuario.tipo !== "VENDEDOR" && data.user?.tipo !== "VENDEDOR") {
+                    alert("Esta área es solo para vendedores");
+                    window.location.href = "productos.html";
+                    return false;
+                }
+                return true;
+            } catch (error) {
+                return false;
+            }
+        }
+        
+        async function cargarProductos() {
+            try {
+                const response = await fetch(`${API_URL}/mis_productos`, { credentials: "include" });
+                const data = await response.json();
+                
+                if (data.success) {
+                    productos = data.productos;
+                    mostrarProductos(productos);
+                } else {
+                    document.getElementById("productosGrid").innerHTML = `<div class="error">Error: ${data.message}</div>`;
+                }
+            } catch (error) {
+                document.getElementById("productosGrid").innerHTML = `<div class="error">Error de conexión</div>`;
+            }
+        }
+        
+        function mostrarProductos(productosFiltrados) {
+            const grid = document.getElementById("productosGrid");
+            
+            if (productosFiltrados.length === 0) {
+                grid.innerHTML = '<div class="empty">No tienes productos registrados. ¡Crea tu primer producto!</div>';
+                return;
+            }
+            
+            grid.innerHTML = productosFiltrados.map(p => `
+                <div class="producto-card">
+                    <div class="producto-imagen">
+                        ${p.imagen_url ? `<img src="${p.imagen_url}" style="width:100%; height:100%; object-fit:cover;">` : '📦'}
+                    </div>
+                    <div class="producto-info">
+                        <h3>${escapeHtml(p.nombre)}</h3>
+                        <p class="producto-categoria">📁 ${escapeHtml(p.categoria)}</p>
+                        <p class="producto-precio">💰 $${p.precio.toFixed(2)} MXN</p>
+                        <p class="producto-stock ${p.stock < 10 ? 'stock-bajo' : ''}">📊 Stock: ${p.stock}</p>
+                        <p class="producto-tipo">${p.tipo === 'DIGITAL' ? '💿 Digital' : '📦 Físico'}</p>
+                        <p class="producto-estado ${p.estado === 'ACTIVO' ? 'estado-activo' : 'estado-inactivo'}">
+                            ${p.estado === 'ACTIVO' ? '✅ Activo' : '⛔ Inactivo'}
+                        </p>
+                        <div class="producto-buttons">
+                            <button class="btn-editar" data-id="${p.id}">✏️ Editar</button>
+                            <button class="btn-estado" data-id="${p.id}" data-estado="${p.estado}">
+                                ${p.estado === 'ACTIVO' ? '🔴 Desactivar' : '🟢 Activar'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `).join("");
+            
+            document.querySelectorAll(".btn-editar").forEach(btn => {
+                btn.addEventListener("click", () => mostrarEditar(btn.dataset.id));
+            });
+            
+            document.querySelectorAll(".btn-estado").forEach(btn => {
+                btn.addEventListener("click", () => cambiarEstado(btn.dataset.id, btn.dataset.estado));
+            });
+        }
+        
+        async function cambiarEstado(productoId, estadoActual) {
+            const nuevoEstado = estadoActual === "ACTIVO" ? "INACTIVO" : "ACTIVO";
+            const confirmar = confirm(`¿${nuevoEstado === "ACTIVO" ? "Activar" : "Desactivar"} este producto?`);
+            
+            if (!confirmar) return;
+            
+            try {
+                const response = await fetch(`${API_URL}/producto/${productoId}/estado`, {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    credentials: "include",
+                    body: JSON.stringify({ estado: nuevoEstado })
+                });
+                
+                const data = await response.json();
+                if (data.success) {
+                    alert(data.message);
+                    cargarProductos();
+                } else {
+                    alert("❌ " + data.message);
+                }
+            } catch (error) {
+                alert("Error al cambiar estado");
+            }
+        }
+        
+        async function mostrarEditar(productoId) {
+            const producto = productos.find(p => p.id === productoId);
+            if (!producto) return;
+            
+            productoEditandoId = productoId;
+            
+            // Cargar categorías
+            const catResponse = await fetch(`${API_URL}/categorias`, { credentials: "include" });
+            const catData = await catResponse.json();
+            
+            let categoriasOptions = "";
+            if (catData.success) {
+                categoriasOptions = catData.categorias.map(c => 
+                    `<option value="${c.id}" ${c.nombre === producto.categoria ? 'selected' : ''}>${c.nombre}</option>`
+                ).join("");
+            }
+            
+            // Vista previa de la imagen actual si existe
+            const imagenPreview = producto.imagen_url ? 
+                `<div style="margin-bottom: 15px;">
+                    <img src="${producto.imagen_url}" style="max-width: 100%; max-height: 150px; border-radius: 10px;">
+                    <p style="font-size: 12px; color: #888;">Imagen actual</p>
+                </div>` : '';
+            
+            document.getElementById("modalBody").innerHTML = `
+                <div class="input-group">
+                    <label>📝 Nombre</label>
+                    <input type="text" id="editNombre" value="${escapeHtml(producto.nombre)}">
+                </div>
+                <div class="input-group">
+                    <label>💰 Precio</label>
+                    <input type="number" id="editPrecio" value="${producto.precio}" step="0.01">
+                </div>
+                <div class="input-group">
+                    <label>📊 Stock</label>
+                    <input type="number" id="editStock" value="${producto.stock}">
+                </div>
+                <div class="input-group">
+                    <label>📁 Categoría</label>
+                    <select id="editCategoria">
+                        ${categoriasOptions}
+                    </select>
+                </div>
+                <div class="input-group">
+                    <label>📝 Descripción</label>
+                    <textarea id="editDescripcion" rows="3">${escapeHtml(producto.descripcion)}</textarea>
+                </div>
+                <div class="input-group">
+                    <label>🖼️ URL de la imagen</label>
+                    <input type="text" id="editImagenUrl" value="${escapeHtml(producto.imagen_url || '')}" placeholder="https://ejemplo.com/imagen.jpg">
+                    <small>Pega una URL de imagen de internet (opcional)</small>
+                </div>
+                ${imagenPreview}
+            `;
+            
+            document.getElementById("modalEditar").style.display = "block";
+        }
+        
+        async function guardarEdicion() {
+            if (!productoEditandoId) return;
+            
+            const nombre = document.getElementById("editNombre").value;
+            const precio = parseFloat(document.getElementById("editPrecio").value);
+            const stock = parseInt(document.getElementById("editStock").value);
+            const id_categoria = document.getElementById("editCategoria").value;
+            const descripcion = document.getElementById("editDescripcion").value;
+            const imagen_url = document.getElementById("editImagenUrl").value.trim();
+            
+            try {
+                const response = await fetch(`${API_URL}/producto/${productoEditandoId}`, {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    credentials: "include",
+                    body: JSON.stringify({ nombre, precio, stock, id_categoria, descripcion, imagen_url })
+                });
+                
+                const data = await response.json();
+                if (data.success) {
+                    alert("✅ " + data.message);
+                    document.getElementById("modalEditar").style.display = "none";
+                    cargarProductos();
+                } else {
+                    alert("❌ " + data.message);
+                }
+            } catch (error) {
+                alert("Error al guardar cambios");
+            }
+        }
+        
+        function cerrarModal() {
+            document.getElementById("modalEditar").style.display = "none";
+            productoEditandoId = null;
+        }
+        
+        function escapeHtml(text) {
+            const div = document.createElement("div");
+            div.textContent = text;
+            return div.innerHTML;
+        }
+        
+        function filtrarProductos() {
+            const busqueda = document.getElementById("searchInput").value.toLowerCase();
+            const filtrados = productos.filter(p => 
+                p.nombre.toLowerCase().includes(busqueda) || 
+                p.categoria.toLowerCase().includes(busqueda)
+            );
+            mostrarProductos(filtrados);
+        }
+        
+        document.getElementById("searchInput").addEventListener("input", filtrarProductos);
+        
+        document.getElementById("btnPerfil").addEventListener("click", () => {
+            window.location.href = "perfil.html";
+        });
+        
+        document.getElementById("btnAgregar").addEventListener("click", () => {
+            window.location.href = "vendedor_agregar.html";
+        });
+        
+        document.getElementById("btnLogout").addEventListener("click", async () => {
+            await fetch(`${API_URL}/logout`, { method: "POST", credentials: "include" });
+            localStorage.removeItem("usuario");
+            window.location.href = "index.html";
+        });
+        
+        // Cerrar modal con la X
+        document.querySelector(".close").addEventListener("click", cerrarModal);
+        
+        // Botones del modal
+        document.getElementById("btnCerrarModal").addEventListener("click", cerrarModal);
+        document.getElementById("btnGuardarEdicion").addEventListener("click", guardarEdicion);
+        
+        // Cerrar modal si se hace clic fuera
+        window.onclick = (e) => {
+            const modal = document.getElementById("modalEditar");
+            if (e.target === modal) {
+                cerrarModal();
+            }
+        };
+        
+        async function init() {
+            const logged = await verificarSesion();
+            if (logged) {
+                await cargarProductos();
+            }
+        }
+        
+        init();
+    </script>
+</body>
+</html>

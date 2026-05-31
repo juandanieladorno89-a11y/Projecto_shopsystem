@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ShopSystem - Login y Registro</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="container">
+    <!-- Formulario de Login -->
+    <div id="loginBox" class="login-box">
+        <h1> ShopSystem</h1>
+        <h2>Iniciar Sesión</h2>
+        
+        <div class="input-group">
+            <label>Usuario (ID)</label>
+            <input type="text" id="username" placeholder="Ej: U0001" autocomplete="off">
+        </div>
+        
+        <div class="input-group">
+            <label>Contraseña</label>
+            <input type="password" id="password" placeholder="Contraseña">
+        </div>
+        
+        <button id="btnLogin" class="btn-primary btn-full">Ingresar</button>
+        
+        <div style="margin-top: 15px;"></div>
+        
+        <button id="btnShowRegistro" class="btn-secundary btn-full">Crear cuenta nueva</button>
+        
+        <div class="login-footer">
+            <a href="recuperar.html" class="link-recuperar">¿Olvidaste tu ID o contraseña?</a>
+        </div>
+        
+        <div id="errorMsg" class="error"></div>
+        
+        <div class="info">
+            <p>Tecnología a tu alcance</p>
+            <p>© 2025 - <span id="currentYear"></span> ShopSystem. Todos los derechos reservados.</p>
+        </div>
+    </div>
+
+    <!-- Formulario de Registro -->
+    <div id="registroBox" class="login-box" style="display: none;">
+        <h1>ShopSystem</h1>
+        <h2>Crear cuenta nueva</h2>
+        
+        <div class="input-group">
+            <label>Nombre completo *</label>
+            <input type="text" id="regNombre" placeholder="Ej: María García López">
+        </div>
+        
+        <div class="input-group">
+            <label>Correo electrónico *</label>
+            <input type="email" id="regCorreo" placeholder="correo@ejemplo.com">
+        </div>
+        
+        <div class="input-group">
+            <label>Teléfono *</label>
+            <input type="text" id="regTelefono" placeholder="5512345678">
+        </div>
+        
+        <div class="input-group">
+            <label>Dirección de envío *</label>
+            <input type="text" id="regDireccion" placeholder="Calle, número, colonia, ciudad, estado">
+        </div>
+        
+        <div class="input-group">
+            <label>Contraseña *</label>
+            <input type="password" id="regPassword" placeholder="Mínimo 6 caracteres">
+        </div>
+        
+        <div class="input-group">
+            <label>Confirmar contraseña *</label>
+            <input type="password" id="regConfirmPassword" placeholder="Repite tu contraseña">
+        </div>
+        
+        <!-- Términos y condiciones -->
+        <div class="input-group" style="margin-top: 10px;">
+            <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer;">
+                <input type="checkbox" id="aceptoTerminos" style="width: 18px; margin-top: 2px;">
+                <span style="color: #ccc; font-size: 13px; line-height: 1.4;">
+                    Acepto los <a href="#" style="color: #00ffcc; text-decoration: none;">Términos y condiciones</a> y la 
+                    <a href="#" style="color: #00ffcc; text-decoration: none;">Política de privacidad</a>
+                </span>
+            </label>
+        </div>
+        
+        <button id="btnRegistrar" class="btn-primary btn-full">Registrarse</button>
+        
+        <div style="margin-top: 15px;"></div>
+        
+        <button id="btnShowLogin" class="btn-secundary btn-full">← Volver al login</button>
+        
+        <div id="regMsg" class="error"></div>
+        
+        <div class="info">
+            <p>📋 Al registrarte, aceptas nuestros:</p>
+            <p>• <a href="#" style="color: #00ffcc;">Términos y condiciones</a></p>
+            <p>• <a href="#" style="color: #00ffcc;">Política de privacidad</a></p>
+            <p>• <a href="#" style="color: #00ffcc;">Aviso de privacidad</a></p>
+        </div>
+    </div>
+</div>
+
+<script>
+    // Año actual para el copyright
+    document.getElementById("currentYear").textContent = new Date().getFullYear();
+
+    const API_URL = "http://127.0.0.1:5000/api";
+    
+    // Elementos del DOM
+    const loginBox = document.getElementById("loginBox");
+    const registroBox = document.getElementById("registroBox");
+    const btnShowRegistro = document.getElementById("btnShowRegistro");
+    const btnShowLogin = document.getElementById("btnShowLogin");
+    const btnLogin = document.getElementById("btnLogin");
+    const btnRegistrar = document.getElementById("btnRegistrar");
+    const errorMsg = document.getElementById("errorMsg");
+    const regMsg = document.getElementById("regMsg");
+    const aceptoTerminos = document.getElementById("aceptoTerminos");
+    
+    // Mostrar formulario de registro
+    btnShowRegistro.addEventListener("click", () => {
+        loginBox.style.display = "none";
+        registroBox.style.display = "block";
+        errorMsg.textContent = "";
+        regMsg.textContent = "";
+    });
+    
+    // Mostrar formulario de login
+    btnShowLogin.addEventListener("click", () => {
+        registroBox.style.display = "none";
+        loginBox.style.display = "block";
+        errorMsg.textContent = "";
+        regMsg.textContent = "";
+    });
+    
+    // Función de login
+    async function hacerLogin(username, password) {
+        try {
+            const response = await fetch(`${API_URL}/login`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                credentials: "include",
+                body: JSON.stringify({ username, password })
+            });
+            
+            const data = await response.json();
+            
+            if (data.success) {
+                localStorage.setItem("usuario", JSON.stringify(data.user));
+                window.location.href = data.redirect || "/frontend/productos.html";
+            } else {
+                errorMsg.textContent = "❌ " + data.message;
+            }
+        } catch (error) {
+            errorMsg.textContent = "❌ Error de conexión con el servidor";
+            console.error(error);
+        }
+    }
+    
+    // Evento login
+    btnLogin.addEventListener("click", () => {
+        const username = document.getElementById("username").value.trim();
+        const password = document.getElementById("password").value;
+        
+        if (!username || !password) {
+            errorMsg.textContent = "❌ Completa todos los campos";
+            return;
+        }
+        
+        errorMsg.textContent = "";
+        hacerLogin(username, password);
+    });
+    
+    // Evento registro
+    btnRegistrar.addEventListener("click", async () => {
+        const nombre = document.getElementById("regNombre").value.trim();
+        const correo = document.getElementById("regCorreo").value.trim();
+        const telefono = document.getElementById("regTelefono").value.trim();
+        const direccion = document.getElementById("regDireccion").value.trim();
+        const password = document.getElementById("regPassword").value;
+        const confirmPassword = document.getElementById("regConfirmPassword").value;
+        
+        // Validaciones
+        if (!nombre || !correo || !telefono || !direccion || !password) {
+            regMsg.textContent = "❌ Todos los campos son obligatorios";
+            return;
+        }
+        
+        if (password !== confirmPassword) {
+            regMsg.textContent = "❌ Las contraseñas no coinciden";
+            return;
+        }
+        
+        if (password.length < 6) {
+            regMsg.textContent = "❌ La contraseña debe tener al menos 6 caracteres";
+            return;
+        }
+        
+        if (!correo.includes("@")) {
+            regMsg.textContent = "❌ Ingresa un correo válido";
+            return;
+        }
+        
+        // Validar términos y condiciones
+        if (!aceptoTerminos.checked) {
+            regMsg.textContent = "❌ Debes aceptar los Términos y condiciones";
+            regMsg.style.color = "#e74c3c";
+            return;
+        }
+        
+        regMsg.textContent = "";
+        btnRegistrar.disabled = true;
+        btnRegistrar.textContent = "Registrando...";
+        
+        try {
+            const response = await fetch(`${API_URL}/registro`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                credentials: "include",
+                body: JSON.stringify({
+                    nombre, correo, telefono, direccion, password
+                })
+            });
+            
+            const data = await response.json();
+            
+            if (data.success) {
+                if (data.requiere_verificacion) {
+                    localStorage.setItem("temp_user_id", data.user_id);
+                    window.location.href = `verificar.html?user_id=${data.user_id}`;
+                } else {
+                    regMsg.style.color = "#27ae60";
+                    regMsg.textContent = `✅ ${data.message}. Tu usuario es: ${data.user_id}. Inicia sesión con tu contraseña.`;
+                    
+                    document.getElementById("regNombre").value = "";
+                    document.getElementById("regCorreo").value = "";
+                    document.getElementById("regTelefono").value = "";
+                    document.getElementById("regDireccion").value = "";
+                    document.getElementById("regPassword").value = "";
+                    document.getElementById("regConfirmPassword").value = "";
+                    aceptoTerminos.checked = false;
+                    
+                    setTimeout(() => {
+                        registroBox.style.display = "none";
+                        loginBox.style.display = "block";
+                        regMsg.textContent = "";
+                        document.getElementById("username").value = data.user_id;
+                        document.getElementById("password").value = "";
+                        errorMsg.textContent = "✅ Cuenta creada. Ahora inicia sesión.";
+                        errorMsg.style.color = "#27ae60";
+                    }, 3000);
+                }
+            } else {
+                regMsg.textContent = "❌ " + data.message;
+            }
+        } catch (error) {
+            regMsg.textContent = "❌ Error de conexión con el servidor";
+            console.error(error);
+        } finally {
+            btnRegistrar.disabled = false;
+            btnRegistrar.textContent = "Registrarse";
+        }
+    });
+    
+    // Enter key en login
+    document.getElementById("password").addEventListener("keypress", (e) => {
+        if (e.key === "Enter") btnLogin.click();
+    });
+    
+    // Enter key en registro
+    const registroInputs = ["regPassword", "regConfirmPassword"];
+    registroInputs.forEach(id => {
+        document.getElementById(id).addEventListener("keypress", (e) => {
+            if (e.key === "Enter") btnRegistrar.click();
+        });
+    });
+</script>
+</body>
+</html>

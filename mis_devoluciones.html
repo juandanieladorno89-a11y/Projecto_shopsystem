@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ShopSystem - Mis Devoluciones</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-brand">ShopSystem</div>
+        <div class="nav-user">
+            <button id="btnPedidos" class="btn-secundary">← Mis Pedidos</button>
+            <button id="btnProductos" class="btn-secundary">📦 Productos</button>
+            <button id="btnLogout" class="btn-logout">Cerrar Sesión</button>
+        </div>
+    </nav>
+    
+    <div class="main-container">
+        <main class="content" style="width: 100%;">
+            <div class="devoluciones-header">
+                <h2>🔄 Mis Solicitudes de Devolución</h2>
+            </div>
+            
+            <div id="devolucionesContainer">
+                <div class="loading">Cargando tus solicitudes...</div>
+            </div>
+        </main>
+    </div>
+    
+    <script>
+        const API_URL = "http://127.0.0.1:5000/api";
+        
+        async function verificarSesion() {
+            try {
+                const response = await fetch(`${API_URL}/verificar`, { credentials: "include" });
+                const data = await response.json();
+                
+                if (!data.logged_in) {
+                    window.location.href = "index.html";
+                    return false;
+                }
+                
+                const usuario = JSON.parse(localStorage.getItem("usuario") || "{}");
+                //document.getElementById("userName").textContent = `👤 ${usuario.nombre || data.user?.nombre || "Usuario"}`;
+                return true;
+            } catch (error) {
+                return false;
+            }
+        }
+        
+        function getEstadoColor(estado) {
+            switch(estado) {
+                case 'APROBADA': return '#27ae60';
+                case 'RECHAZADA': return '#e74c3c';
+                case 'PENDIENTE': return '#f39c12';
+                default: return '#888';
+            }
+        }
+        
+        function getMotivoNombre(motivo) {
+            switch(motivo) {
+                case 'PRODUCTO_DEFECTUOSO': return 'Producto defectuoso';
+                case 'PRODUCTO_INCORRECTO': return 'Producto incorrecto';
+                case 'INSATISFACCION': return 'Insatisfacción';
+                default: return motivo;
+            }
+        }
+        
+        async function cargarDevoluciones() {
+            try {
+                const response = await fetch(`${API_URL}/mis_devoluciones`, { credentials: "include" });
+                const data = await response.json();
+                
+                const container = document.getElementById("devolucionesContainer");
+                
+                if (data.success && data.devoluciones.length > 0) {
+                    container.innerHTML = "";
+                    
+                    data.devoluciones.forEach(dev => {
+                        const devDiv = document.createElement("div");
+                        devDiv.className = "devolucion-card";
+                        
+                        devDiv.innerHTML = `
+                            <div class="devolucion-header">
+                                <div class="devolucion-id">
+                                    <strong>Solicitud #${dev.id}</strong>
+                                    <span class="devolucion-fecha">📅 ${dev.fecha_solicitud}</span>
+                                </div>
+                                <div class="devolucion-estado" style="color: ${getEstadoColor(dev.estado)}">
+                                    ${dev.estado === 'APROBADA' ? '✅' : dev.estado === 'RECHAZADA' ? '❌' : '⏳'} ${dev.estado}
+                                </div>
+                            </div>
+                            <div class="devolucion-body">
+                                <p><strong>Pedido #:</strong> ${dev.pedido_id}</p>
+                                <p><strong>Motivo:</strong> ${getMotivoNombre(dev.motivo)}</p>
+                                <p><strong>Monto:</strong> $${dev.total.toFixed(2)}</p>
+                                ${dev.fecha_respuesta !== 'Pendiente' ? `<p><strong>Fecha respuesta:</strong> ${dev.fecha_respuesta}</p>` : ''}
+                            </div>
+                        `;
+                        
+                        container.appendChild(devDiv);
+                    });
+                } else {
+                    container.innerHTML = `
+                        <div class="empty">
+                            <p>🔄 No tienes solicitudes de devolución</p>
+                            <button id="btnIrPedidos" class="btn-primary">← Ver mis pedidos</button>
+                        </div>
+                    `;
+                    document.getElementById("btnIrPedidos")?.addEventListener("click", () => {
+                        window.location.href = "mis_pedidos.html";
+                    });
+                }
+            } catch (error) {
+                container.innerHTML = `<div class="error">Error de conexión: ${error.message}</div>`;
+            }
+        }
+        
+        document.getElementById("btnPedidos").addEventListener("click", () => {
+            window.location.href = "mis_pedidos.html";
+        });
+        
+        document.getElementById("btnProductos").addEventListener("click", () => {
+            window.location.href = "productos.html";
+        });
+        
+        document.getElementById("btnLogout").addEventListener("click", async () => {
+            await fetch(`${API_URL}/logout`, { method: "POST", credentials: "include" });
+            localStorage.removeItem("usuario");
+            window.location.href = "index.html";
+        });
+        
+        async function init() {
+            const logged = await verificarSesion();
+            if (logged) {
+                await cargarDevoluciones();
+            }
+        }
+        
+        init();
+    </script>
+</body>
+</html>

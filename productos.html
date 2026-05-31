@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ShopSystem - Catálogo de Productos</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-brand">ShopSystem</div>
+        <div class="nav-user">
+            <button id="btnVerCarrito" class="btn-carrito">Carrito (<span id="carritoCount">0</span>)</button>
+            <button id="btnPerfil" class="btn-secundary">Mi Perfil</button>
+            <button id="btnMisPedidos" class="btn-secundary">Mis Pedidos</button>
+            <button id="btnLogout" class="btn-logout">Cerrar Sesión</button>
+        </div>
+    </nav>
+    
+    <div class="main-container">
+        <main class="content">
+            <div class="productos-header">
+                <h2>🔥 Lo último en tecnología</h2>
+                <div class="search-box">
+                    <input type="text" id="searchInput" placeholder="🔍 Buscar productos...">
+                </div>
+            </div>
+            <div id="productosGrid" class="productos-grid">
+                <div class="loading">Cargando productos...</div>
+            </div>
+        </main>
+    </div>
+    
+    <div id="modalDetalle" class="modal">
+        <div class="modal-content">
+            <span class="close">&times;</span>
+            <div id="modalBody"></div>
+        </div>
+    </div>
+    
+    <script>
+        const API_URL = "http://127.0.0.1:5000/api";
+        let productos = [];
+        
+        async function verificarSesion() {
+            try {
+                const response = await fetch(`${API_URL}/verificar`, { credentials: "include" });
+                const data = await response.json();
+                
+                if (!data.logged_in) {
+                    window.location.href = "index.html";
+                    return false;
+                }
+                
+                return true;
+            } catch (error) {
+                return false;
+            }
+        }
+        
+        async function cargarProductos() {
+            try {
+                const response = await fetch(`${API_URL}/productos`, { credentials: "include" });
+                const data = await response.json();
+                
+                if (data.success) {
+                    // ✅ FILTRO: Solo categorías de tecnología
+                    const categoriasTecnologicas = [
+                        'Electrónica', 'Música', 'Software', 'Fotografía', 'Videojuegos'
+                    ];
+                    
+                    // Filtrar productos para mostrar solo tecnología
+                    productos = data.productos.filter(p => 
+                        categoriasTecnologicas.includes(p.categoria)
+                    );
+                    
+                    mostrarProductos(productos);
+                    
+                    console.log(`📊 Total productos en BD: ${data.productos.length}`);
+                    console.log(`🔧 Productos de tecnología mostrados: ${productos.length}`);
+                } else {
+                    document.getElementById("productosGrid").innerHTML = `<div class="error">Error: ${data.message}</div>`;
+                }
+            } catch (error) {
+                document.getElementById("productosGrid").innerHTML = `<div class="error">Error de conexión: ${error.message}</div>`;
+            }
+        }
+        
+        function mostrarProductos(productosFiltrados) {
+            const grid = document.getElementById("productosGrid");
+            
+            if (productosFiltrados.length === 0) {
+                grid.innerHTML = '<div class="empty">📦 No se encontraron productos de tecnología</div>';
+                return;
+            }
+            
+            grid.innerHTML = productosFiltrados.map(p => `
+                <div class="producto-card">
+                    <div class="producto-imagen">
+                        ${p.imagen_url ? `<img src="${p.imagen_url}" alt="${escapeHtml(p.nombre)}" style="width:100%; height:100%; object-fit:cover; border-radius:15px;">` : '⚡'}
+                    </div>
+                    <div class="producto-info">
+                        <h3>${escapeHtml(p.nombre)}</h3>
+                        <p class="producto-tienda">🏪 ${escapeHtml(p.tienda)}</p>
+                        <p class="producto-precio">$${p.precio.toFixed(2)} MXN</p>
+                        <p class="producto-stock ${p.stock < 10 ? 'stock-bajo' : ''}">📊 Stock: ${p.stock} unidades</p>
+                        <p class="producto-tipo">${p.tipo === 'DIGITAL' ? '💿 Digital' : '📦 Físico'}</p>
+                        <button class="btn-ver" data-id="${p.id}">🔍 Ver detalles</button>
+                        <button class="btn-agregar" data-id="${p.id}" data-nombre="${escapeHtml(p.nombre)}" data-precio="${p.precio}" data-stock="${p.stock}">🛒 Agregar al carrito</button>
+                    </div>
+                </div>
+            `).join("");
+            
+            document.querySelectorAll(".btn-ver").forEach(btn => {
+                btn.addEventListener("click", () => mostrarDetalle(btn.dataset.id));
+            });
+            
+            document.querySelectorAll(".btn-agregar").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    const id = btn.dataset.id;
+                    const nombre = btn.dataset.nombre;
+                    const precio = parseFloat(btn.dataset.precio);
+                    const stock = parseInt(btn.dataset.stock);
+                    agregarAlCarrito(id, nombre, precio, stock);
+                });
+            });
+        }
+        
+        function escapeHtml(text) {
+            const div = document.createElement("div");
+            div.textContent = text;
+            return div.innerHTML;
+        }
+        
+        function filtrarProductos() {
+            const busqueda = document.getElementById("searchInput").value.toLowerCase();
+            const filtrados = productos.filter(p => 
+                p.nombre.toLowerCase().includes(busqueda) || 
+                p.tienda.toLowerCase().includes(busqueda)
+            );
+            mostrarProductos(filtrados);
+        }
+        
+        async function mostrarDetalle(id) {
+            try {
+                const response = await fetch(`${API_URL}/productos/${id}`, { credentials: "include" });
+                const data = await response.json();
+                
+                if (data.success) {
+                    const p = data.producto;
+                    document.getElementById("modalBody").innerHTML = `
+                        <h2>${escapeHtml(p.nombre)}</h2>
+                        ${p.imagen_url ? `<div style="text-align:center; margin:15px 0;"><img src="${p.imagen_url}" alt="${escapeHtml(p.nombre)}" style="max-width:100%; max-height:200px; border-radius:15px; object-fit:cover;"></div>` : ''}
+                        <p><strong>🏪 Tienda:</strong> ${escapeHtml(p.tienda)}</p>
+                        <p><strong>💰 Precio:</strong> $${p.precio.toFixed(2)} MXN</p>
+                        <p><strong>📊 Stock:</strong> ${p.stock} unidades</p>
+                        <p><strong>💿 Tipo:</strong> ${p.tipo === 'DIGITAL' ? 'Digital' : 'Físico'}</p>
+                        <p><strong>📝 Descripción:</strong> ${escapeHtml(p.descripcion) || "Sin descripción"}</p>
+                        <hr>
+                        <button class="btn-agregar-modal" data-id="${p.id}" data-nombre="${escapeHtml(p.nombre)}" data-precio="${p.precio}" data-stock="${p.stock}">🛒 Agregar al carrito</button>
+                        <button id="btnCerrarModal" class="btn-secundary">Cerrar</button>
+                    `;
+                    document.getElementById("modalDetalle").style.display = "block";
+                    
+                    document.getElementById("btnCerrarModal").addEventListener("click", () => {
+                        document.getElementById("modalDetalle").style.display = "none";
+                    });
+                    
+                    const btnAgregarModal = document.querySelector(".btn-agregar-modal");
+                    if (btnAgregarModal) {
+                        btnAgregarModal.addEventListener("click", () => {
+                            const id = btnAgregarModal.dataset.id;
+                            const nombre = btnAgregarModal.dataset.nombre;
+                            const precio = parseFloat(btnAgregarModal.dataset.precio);
+                            const stock = parseInt(btnAgregarModal.dataset.stock);
+                            agregarAlCarrito(id, nombre, precio, stock);
+                        });
+                    }
+                }
+            } catch (error) {
+                alert("Error al cargar detalles");
+            }
+        }
+        
+        async function agregarAlCarrito(productoId, nombre, precio, stock) {
+            const cantidad = parseInt(prompt(`¿Cuántos "${nombre}" deseas agregar?`, "1"));
+            
+            if (isNaN(cantidad) || cantidad < 1) {
+                alert("Cantidad inválida");
+                return;
+            }
+            
+            if (cantidad > stock) {
+                alert(`Stock insuficiente. Solo hay ${stock} unidades disponibles.`);
+                return;
+            }
+            
+            try {
+                const response = await fetch(`${API_URL}/carrito/agregar`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    credentials: "include",
+                    body: JSON.stringify({ producto_id: productoId, cantidad: cantidad })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    alert(data.message);
+                    actualizarContadorCarrito();
+                } else {
+                    alert("❌ " + data.message);
+                }
+            } catch (error) {
+                alert("Error al agregar al carrito");
+            }
+        }
+        
+        async function actualizarContadorCarrito() {
+            try {
+                const response = await fetch(`${API_URL}/carrito`, { credentials: "include" });
+                const data = await response.json();
+                
+                if (data.success) {
+                    const totalItems = data.productos.reduce((sum, p) => sum + p.cantidad, 0);
+                    document.getElementById("carritoCount").textContent = totalItems;
+                }
+            } catch (error) {
+                console.error(error);
+            }
+        }
+        
+        document.getElementById("btnPerfil").addEventListener("click", () => {
+            window.location.href = "perfil.html";
+        });
+        
+        document.getElementById("btnMisPedidos").addEventListener("click", () => {
+            window.location.href = "mis_pedidos.html";
+        });
+        
+        document.getElementById("searchInput").addEventListener("input", filtrarProductos);
+        
+        document.getElementById("btnLogout").addEventListener("click", async () => {
+            await fetch(`${API_URL}/logout`, { method: "POST", credentials: "include" });
+            localStorage.removeItem("usuario");
+            window.location.href = "index.html";
+        });
+        
+        document.getElementById("btnVerCarrito").addEventListener("click", () => {
+            window.location.href = "carrito.html";
+        });
+        
+        document.querySelector(".close").addEventListener("click", () => {
+            document.getElementById("modalDetalle").style.display = "none";
+        });
+        
+        window.onclick = (e) => {
+            if (e.target === document.getElementById("modalDetalle")) {
+                document.getElementById("modalDetalle").style.display = "none";
+            }
+        };
+        
+        async function init() {
+            const logged = await verificarSesion();
+            if (logged) {
+                await cargarProductos();
+                await actualizarContadorCarrito();
+            }
+        }
+        
+        init();
+    </script>
+</body>
+</html>

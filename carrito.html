@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ShopSystem - Mi Carrito</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-brand">ShopSystem</div>
+        <div class="nav-user">
+            <button id="btnProductos" class="btn-secundary">← Regresar a productos</button>
+            <button id="btnLogout" class="btn-logout">Cerrar Sesión</button>
+        </div>
+    </nav>
+
+    <div class="main-container">
+        <main class="content" style="width: 100%;">
+            <div class="carrito-header">
+                <h2>🛒 Mi Carrito de Compras</h2>
+            </div>
+            
+            <div id="carritoVacio" class="carrito-vacio" style="display: none;">
+                <p>🛍️ Tu carrito está vacío</p>
+                <button id="btnIrProductos" class="btn-primary">← Ir a comprar productos</button>
+            </div>
+            
+            <div id="carritoContainer" style="display: none;">
+                <div class="carrito-tabla">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Producto</th>
+                                <th>Tienda</th>
+                                <th>Precio</th>
+                                <th>Cantidad</th>
+                                <th>Subtotal</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody id="carritoBody"></tbody>
+                    </table>
+                </div>
+                
+                <div class="carrito-resumen">
+                    <div class="total">
+                        <strong>TOTAL:</strong> <span id="totalCarrito">$0.00</span>
+                    </div>
+                    
+                    <!-- ✅ NUEVO: Selección de método de pago -->
+                    <div class="metodo-pago">
+                        <h3>💳 Método de pago</h3>
+                        <label>
+                            <input type="radio" name="metodo_pago" value="TARJETA" checked>
+                            💳 Tarjeta de crédito/débito
+                        </label>
+                        <label>
+                            <input type="radio" name="metodo_pago" value="TRANSFERENCIA">
+                            🏦 Transferencia bancaria
+                        </label>
+                        <label>
+                            <input type="radio" name="metodo_pago" value="EFECTIVO">
+                            💵 Efectivo (OXXO / Tiendas)
+                        </label>
+                    </div>
+                    
+                    <button id="btnFinalizarCompra" class="btn-comprar">✅ Finalizar compra</button>
+                </div>
+            </div>
+        </main>
+    </div>
+    
+    <script>
+        const API_URL = "http://127.0.0.1:5000/api";
+        
+        async function verificarSesion() {
+            try {
+                const response = await fetch(`${API_URL}/verificar`, { credentials: "include" });
+                const data = await response.json();
+                
+                if (!data.logged_in) {
+                    window.location.href = "index.html";
+                    return false;
+                }
+                
+                const usuario = JSON.parse(localStorage.getItem("usuario") || "{}");
+                //document.getElementById("userName").textContent = `👤 ${usuario.nombre || data.user?.nombre || "Usuario"}`;
+                return true;
+            } catch (error) {
+                return false;
+            }
+        }
+        
+        async function cargarCarrito() {
+            try {
+                const response = await fetch(`${API_URL}/carrito`, { credentials: "include" });
+                const data = await response.json();
+                
+                if (data.success && data.productos.length > 0) {
+                    document.getElementById("carritoVacio").style.display = "none";
+                    document.getElementById("carritoContainer").style.display = "block";
+                    
+                    const tbody = document.getElementById("carritoBody");
+                    tbody.innerHTML = "";
+                    
+                    data.productos.forEach(p => {
+                        const row = tbody.insertRow();
+                        row.innerHTML = `
+                            <td data-label="Producto">
+                                <div style="display: flex; align-items: center; gap: 10px;">
+                                    ${p.imagen_url ? `<img src="${p.imagen_url}" style="width:50px; height:50px; object-fit:cover; border-radius:10px;">` : '📦'}
+                                    <strong>${escapeHtml(p.nombre)}</strong>
+                                </div>
+                            </td>
+                            <td data-label="Tienda">🏪 ${escapeHtml(p.tienda)}</td>
+                            <td data-label="Precio">$${p.precio.toFixed(2)}</td>
+                            <td data-label="Cantidad">
+                                <button class="btn-cantidad" data-id="${p.detalle_id}" data-cant="${p.cantidad - 1}" ${p.cantidad <= 1 ? 'disabled' : ''}>-</button>
+                                <span class="cantidad-num">${p.cantidad}</span>
+                                <button class="btn-cantidad" data-id="${p.detalle_id}" data-cant="${p.cantidad + 1}" ${p.cantidad >= p.stock_disponible ? 'disabled' : ''}>+</button>
+                            </td>
+                            <td data-label="Subtotal">$${p.subtotal.toFixed(2)}</td>
+                            <td data-label="Acciones"><button class="btn-eliminar" data-id="${p.detalle_id}">🗑️</button></td>
+                        `;
+                    });
+                    
+                    document.getElementById("totalCarrito").textContent = `$${data.total.toFixed(2)}`;
+                    
+                    document.querySelectorAll(".btn-cantidad").forEach(btn => {
+                        btn.addEventListener("click", async () => {
+                            const detalleId = btn.dataset.id;
+                            const nuevaCantidad = parseInt(btn.dataset.cant);
+                            await actualizarCantidad(detalleId, nuevaCantidad);
+                        });
+                    });
+                    
+                    document.querySelectorAll(".btn-eliminar").forEach(btn => {
+                        btn.addEventListener("click", async () => {
+                            if (confirm("¿Eliminar este producto del carrito?")) {
+                                await eliminarProducto(btn.dataset.id);
+                            }
+                        });
+                    });
+                    
+                } else {
+                    document.getElementById("carritoVacio").style.display = "block";
+                    document.getElementById("carritoContainer").style.display = "none";
+                }
+            } catch (error) {
+                console.error(error);
+            }
+        }
+        
+        async function actualizarCantidad(detalleId, nuevaCantidad) {
+            try {
+                const response = await fetch(`${API_URL}/carrito/actualizar`, {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    credentials: "include",
+                    body: JSON.stringify({ detalle_id: detalleId, cantidad: nuevaCantidad })
+                });
+                
+                const data = await response.json();
+                if (data.success) {
+                    cargarCarrito();
+                    actualizarContadorCarrito();
+                } else {
+                    alert("❌ " + data.message);
+                }
+            } catch (error) {
+                alert("Error al actualizar");
+            }
+        }
+        
+        async function eliminarProducto(detalleId) {
+            try {
+                const response = await fetch(`${API_URL}/carrito/eliminar`, {
+                    method: "DELETE",
+                    headers: { "Content-Type": "application/json" },
+                    credentials: "include",
+                    body: JSON.stringify({ detalle_id: detalleId })
+                });
+                
+                const data = await response.json();
+                if (data.success) {
+                    cargarCarrito();
+                    actualizarContadorCarrito();
+                } else {
+                    alert("❌ " + data.message);
+                }
+            } catch (error) {
+                alert("Error al eliminar");
+            }
+        }
+        
+        async function actualizarContadorCarrito() {
+            try {
+                const response = await fetch(`${API_URL}/carrito`, { credentials: "include" });
+                const data = await response.json();
+                if (data.success) {
+                    const totalItems = data.productos.reduce((sum, p) => sum + p.cantidad, 0);
+                    localStorage.setItem("carritoCount", totalItems);
+                }
+            } catch (error) {}
+        }
+        
+        function escapeHtml(text) {
+            const div = document.createElement("div");
+            div.textContent = text;
+            return div.innerHTML;
+        }
+        
+        // ✅ Finalizar compra
+        document.getElementById("btnFinalizarCompra").addEventListener("click", async () => {
+            // Obtener método de pago seleccionado
+            const metodoPago = document.querySelector('input[name="metodo_pago"]:checked').value;
+            
+            const confirmar = confirm(`¿Confirmas tu compra por $${document.getElementById("totalCarrito").textContent}?`);
+            if (!confirmar) return;
+            
+            const btn = document.getElementById("btnFinalizarCompra");
+            btn.disabled = true;
+            btn.textContent = "Procesando...";
+            
+            try {
+                const response = await fetch(`${API_URL}/finalizar_pedido`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    credentials: "include",
+                    body: JSON.stringify({ metodo_pago: metodoPago })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    alert(`✅ Pedido creado con éxito\nNúmero de pedido: ${data.pedido_id}\nTotal: $${data.total}\nMétodo: ${metodoPago}`);
+                    // Redirigir a página de confirmación o recargar carrito
+                    cargarCarrito();
+                    actualizarContadorCarrito();
+                } else {
+                    alert("❌ " + data.message);
+                }
+            } catch (error) {
+                alert("❌ Error al procesar el pedido");
+                console.error(error);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = "✅ Finalizar compra";
+            }
+        });
+        
+        // ============================================================
+        // EVENTOS DE NAVEGACIÓN
+        // ============================================================
+        
+        document.getElementById("btnLogout").addEventListener("click", async () => {
+            await fetch(`${API_URL}/logout`, { method: "POST", credentials: "include" });
+            localStorage.removeItem("usuario");
+            window.location.href = "index.html";
+        });
+        
+        document.getElementById("btnProductos").addEventListener("click", () => {
+            window.location.href = "productos.html";
+        });
+        
+        document.getElementById("btnIrProductos").addEventListener("click", () => {
+            window.location.href = "productos.html";
+        });
+        
+        async function init() {
+            const logged = await verificarSesion();
+            if (logged) {
+                await cargarCarrito();
+            }
+        }
+        
+        init();
+    </script>
+</body>
+</html>

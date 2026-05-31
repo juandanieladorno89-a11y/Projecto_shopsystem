@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ShopSystem - Recuperar Datos</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="container">
+        <div class="login-box">
+            <h1>ShopSystem</h1>
+            <h2>🔑 Recuperar ID y Contraseña</h2>
+            
+            <p style="color: #ccc; text-align: center; margin-bottom: 20px;">
+                Ingresa tu correo electrónico y te enviaremos tus datos de acceso.
+            </p>
+            
+            <div class="input-group">
+                <label>Correo electrónico</label>
+                <input type="email" id="correo" placeholder="tu@correo.com">
+            </div>
+            
+            <button id="btnRecuperar">📧 Enviar datos a mi correo</button>
+            <button id="btnVolver" class="btn-secundary">← Volver al login</button>
+            
+            <div id="mensaje" class="error"></div>
+        </div>
+    </div>
+    
+    <script>
+        const API_URL = "http://127.0.0.1:5000/api";
+        
+        document.getElementById("btnRecuperar").addEventListener("click", async () => {
+            const correo = document.getElementById("correo").value.trim();
+            const mensajeDiv = document.getElementById("mensaje");
+            
+            if (!correo) {
+                mensajeDiv.textContent = "❌ Ingresa tu correo electrónico";
+                mensajeDiv.style.color = "#e74c3c";
+                return;
+            }
+            
+            mensajeDiv.textContent = "Buscando tu cuenta...";
+            mensajeDiv.style.color = "#ff6b35";
+            
+            try {
+                const response = await fetch(`${API_URL}/recuperar_datos`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ correo: correo })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    mensajeDiv.textContent = "✅ " + data.message;
+                    mensajeDiv.style.color = "#27ae60";
+                    setTimeout(() => {
+                        window.location.href = "index.html";
+                    }, 3000);
+                } else {
+                    mensajeDiv.textContent = "❌ " + data.message;
+                    mensajeDiv.style.color = "#e74c3c";
+                }
+            } catch (error) {
+                mensajeDiv.textContent = "❌ Error de conexión";
+                mensajeDiv.style.color = "#e74c3c";
+            }
+        });
+        
+        document.getElementById("btnVolver").addEventListener("click", () => {
+            window.location.href = "index.html";
+        });
+    </script>
+</body>
+</html>
